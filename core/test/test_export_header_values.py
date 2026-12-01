@@ -84,6 +84,44 @@ class TestWorkExcelHeaderValues(TestCase):
         self.assertEqual(values[MATCH_POSITION_COL], 3)
 
 
+class TestWorkCsvHeaderValues(TestCase):
+    RELATED_RESOURCES_COL = WorkCsvHeaderValues().get_header_list().index('Related resources')
+
+    def test_related_resources_includes_matching_letters(self):
+        """Issue #849: matching letters must appear in the 'Related resources' column."""
+        fixture_default_lookup_catalogue()
+        work_a = DisplayableWork(work_id='work_31381', iwork_id=31381, description='letter a')
+        work_a.save()
+        work_b = DisplayableWork(work_id='work_400696', iwork_id=400696, description='letter b')
+        work_b.save()
+        work_c = DisplayableWork(work_id='work_500728', iwork_id=500728, description='letter c')
+        work_c.save()
+        CofkWorkWorkMap.objects.create(
+            work_from=work_c, work_to=work_a,
+            relationship_type=REL_TYPE_WORK_MATCHES,
+            creation_user='test', change_user='test',
+        )
+        CofkWorkWorkMap.objects.create(
+            work_from=work_b, work_to=work_c,
+            relationship_type=REL_TYPE_WORK_MATCHES,
+            creation_user='test', change_user='test',
+        )
+
+        values = list(WorkCsvHeaderValues().obj_to_values(work_c))
+
+        self.assertEqual(
+            values[self.RELATED_RESOURCES_COL],
+            'Matches: [Letter ID: 31381] letter a ~ Matches: [Letter ID: 400696] letter b',
+        )
+
+    def test_related_resources_blank_without_relations(self):
+        fixture_default_lookup_catalogue()
+        work = DisplayableWork(work_id='work_1', iwork_id=1)
+        work.save()
+        values = list(WorkCsvHeaderValues().obj_to_values(work))
+        self.assertEqual(values[self.RELATED_RESOURCES_COL], '')
+
+
 class MockResolver:
     def __init__(self, app_name):
         self.app_name = app_name

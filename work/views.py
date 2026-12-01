@@ -1581,7 +1581,11 @@ class WorkCsvHeaderValues(HeaderValues):
             obj.images,
             ' -- '.join(' '.join(manif_serv.get_manif_details(m))
                         for m in obj.manif_set.all()),
-            cell_values.resource_str_by_list(wrm.resource for wrm in obj.cofkworkresourcemap_set.all()),
+            cell_values.common_join_text(
+                obj.related_works_for_export()
+                + [cell_values.resource_str(wrm.resource) for wrm in obj.cofkworkresourcemap_set.all()],
+                delimiter=cell_values.DELIMITER_SHACKLE,
+            ),
             obj.language_of_work,
             obj.subjects_for_display,
             obj.abstract,

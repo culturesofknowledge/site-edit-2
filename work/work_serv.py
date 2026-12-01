@@ -294,6 +294,30 @@ class DisplayableWork(CofkUnionWork):
 
         return ' | '.join(sections)
 
+    def related_works_for_export(self) -> list[str]:
+        """
+        Plain-text related-work entries for the 'Related resources' CSV column,
+        following the legacy queryable_work labels ('Reply to', 'Answered by', 'Matches').
+        Iterates ``.all()`` so prefetched ``work_from_set__work_to`` / ``work_to_set__work_from`` are used.
+        """
+
+        def _work_text(work) -> str:
+            return f'[Letter ID: {work.iwork_id}] {work.description or ""}'.strip()
+
+        work_from_maps = list(self.work_from_set.all())
+        work_to_maps = list(self.work_to_set.all())
+
+        entries = []
+        entries.extend(f'Reply to: {_work_text(m.work_to)}' for m in work_from_maps
+                       if m.relationship_type == REL_TYPE_WORK_IS_REPLY_TO)
+        entries.extend(f'Answered by: {_work_text(m.work_from)}' for m in work_to_maps
+                       if m.relationship_type == REL_TYPE_WORK_IS_REPLY_TO)
+        entries.extend(f'Matches: {_work_text(m.work_to)}' for m in work_from_maps
+                       if m.relationship_type == REL_TYPE_WORK_MATCHES)
+        entries.extend(f'Matches: {_work_text(m.work_from)}' for m in work_to_maps
+                       if m.relationship_type == REL_TYPE_WORK_MATCHES)
+        return entries
+
     @property
     def related_resources(self) -> str:
         links = [
