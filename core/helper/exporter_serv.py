@@ -199,6 +199,9 @@ def _export(needs_index: bool, only_if_requested: bool = False):
             if only_if_requested and not requested:
                 log.info('Exporter skipped, requested export was already done by another run')
                 return
+            if requested and not needs_index:
+                log.info('Exporter will write need_index=1, an export was requested from the dashboard '
+                         'or an earlier indexing export did not finish')
             needs_index = needs_index or requested
             if needs_index:
                 PATH_INDEX_IN_PROGRESS.touch()

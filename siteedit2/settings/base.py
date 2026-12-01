@@ -306,7 +306,7 @@ EXPORT_ROOT_URL = 'http://localhost:8020'
 # regular export (need_index=0), also the time an export requested from the dashboard runs
 EXPORTER_SCHEDULE_TYPE = 'D'  # D: Daily, I: Minutes, H: Hourly, W: Weekly, M: Monthly, Q: Quarterly, Y: Yearly
 EXPORTER_SCHEDULE_MINUTES = None  # interval in minutes, only used when EXPORTER_SCHEDULE_TYPE = 'I'
-EXPORTER_SCHEDULE_TIME = '08:45'  # HH:MM, 24 hour, in TIME_ZONE (not the machine's clock)
+EXPORTER_SCHEDULE_TIME = '00:15'  # HH:MM, 24 hour, in TIME_ZONE (not the machine's clock)
 # days the regular export runs, 0: Monday ... 6: Sunday; leave out the EXPORTER_INDEX_WEEKDAY day,
 # the weekly export already exports then
 EXPORTER_SCHEDULE_WEEKDAYS = [0, 1, 2, 3, 4, 5]
