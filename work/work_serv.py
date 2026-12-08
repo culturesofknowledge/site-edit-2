@@ -257,6 +257,17 @@ class DisplayableWork(CofkUnionWork):
     def places_mentioned(self) -> str:
         return ' ~ '.join([l.location_name for l in self.find_locations_by_rel_type(REL_TYPE_MENTION_PLACE) if l.location_name])
 
+    @property
+    def people_mentioned_with_flags(self) -> str:
+        """ e.g. 'John Smith (INFERRED, UNCERTAIN) ~ Jane Doe' """
+        return ' ~ '.join(r.person.to_string(is_details=True) + mentioned_flags_suffix(r)
+                          for r in self.find_person_mentioned_recrefs())
+
+    @property
+    def places_mentioned_with_flags(self) -> str:
+        return ' ~ '.join(r.location.location_name + mentioned_flags_suffix(r)
+                          for r in self.find_place_mentioned_recrefs() if r.location.location_name)
+
     def _work_link_with_id(self, work):
         return data_serv.endcode_url_content(
             reverse("work:overview_form", args=[work.iwork_id]),
@@ -312,10 +323,16 @@ class DisplayableWork(CofkUnionWork):
                        if m.relationship_type == REL_TYPE_WORK_IS_REPLY_TO)
         entries.extend(f'Answered by: {_work_text(m.work_from)}' for m in work_to_maps
                        if m.relationship_type == REL_TYPE_WORK_IS_REPLY_TO)
-        entries.extend(f'Matches: {_work_text(m.work_to)}' for m in work_from_maps
-                       if m.relationship_type == REL_TYPE_WORK_MATCHES)
-        entries.extend(f'Matches: {_work_text(m.work_from)}' for m in work_to_maps
-                       if m.relationship_type == REL_TYPE_WORK_MATCHES)
+        # a match can be stored in both directions (A -> B and B -> A), or link a letter to itself;
+        # list each other matching letter once only
+        matched_works = [m.work_to for m in work_from_maps if m.relationship_type == REL_TYPE_WORK_MATCHES]
+        matched_works += [m.work_from for m in work_to_maps if m.relationship_type == REL_TYPE_WORK_MATCHES]
+        seen_work_ids = {self.pk}
+        for work in matched_works:
+            if work.pk in seen_work_ids:
+                continue
+            seen_work_ids.add(work.pk)
+            entries.append(f'Matches: {_work_text(work)}')
         return entries
 
     @property
@@ -415,6 +432,16 @@ def flags(work: CofkUnionWork) -> str:
         groups.append(' '.join(group))
 
     return ' ~ '.join(groups)
+
+
+def mentioned_flags_suffix(recref) -> str:
+    """
+    recref: CofkWorkPersonMap or CofkWorkLocationMap of a people/places mentioned relationship
+    e.g. ' (INFERRED, UNCERTAIN)', or '' if neither flag is set
+    """
+    names = [name for name, val in (('INFERRED', recref.mentioned_inferred),
+                                    ('UNCERTAIN', recref.mentioned_uncertain)) if val]
+    return f' ({", ".join(names)})' if names else ''
 
 
 def q_hidden_works(prefix=None, check_hidden_date=True) -> Q:

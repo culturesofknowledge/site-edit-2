@@ -241,7 +241,13 @@ class WorkExcelHeaderValues(HeaderValues):
             "Explicit",
             "People mentioned",
             "EMLO IDs of people mentioned",
+            "People mentioned inferred (0=No; 1=Yes)",
+            "People mentioned uncertain (0=No; 1=Yes)",
             "Notes on people mentioned",
+            "Places mentioned",
+            "EMLO IDs of places mentioned",
+            "Places mentioned inferred (0=No; 1=Yes)",
+            "Places mentioned uncertain (0=No; 1=Yes)",
             "Original Catalogue name",
             "Source",
             "Matching letter(s) in alternative EMLO catalogue(s) (self reference also)",
@@ -271,8 +277,17 @@ class WorkExcelHeaderValues(HeaderValues):
         dest_name, dest_id = cell_values.name_id(
             obj.find_locations_by_rel_type(constant.REL_TYPE_WAS_SENT_TO))
 
+        person_mentioned_recrefs = obj.find_person_mentioned_recrefs()
         person_mentioned_name, person_mentioned_id = cell_values.name_id(
-            obj.find_persons_by_rel_type(constant.REL_TYPE_MENTION))
+            r.person for r in person_mentioned_recrefs)
+        person_mentioned_inferred, person_mentioned_uncertain = cell_values.mentioned_flags(
+            person_mentioned_recrefs)
+
+        place_mentioned_recrefs = obj.find_place_mentioned_recrefs()
+        place_mentioned_name, place_mentioned_id = cell_values.name_id(
+            r.location for r in place_mentioned_recrefs)
+        place_mentioned_inferred, place_mentioned_uncertain = cell_values.mentioned_flags(
+            place_mentioned_recrefs)
 
         matched_work_ids_str, matched_work_position = cell_values.matching_letter_ids_and_position(
             obj.iwork_id,
@@ -328,7 +343,13 @@ class WorkExcelHeaderValues(HeaderValues):
             obj.explicit,
             person_mentioned_name,
             person_mentioned_id,
+            person_mentioned_inferred,
+            person_mentioned_uncertain,
             cell_values.notes(obj.person_comments),
+            place_mentioned_name,
+            place_mentioned_id,
+            place_mentioned_inferred,
+            place_mentioned_uncertain,
             original_catalogue,
             obj.accession_code,
             matched_work_ids_str,

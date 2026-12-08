@@ -81,6 +81,14 @@ class CofkUnionWork(models.Model, RecordTracker):
     def find_locations_by_rel_type(self, rel_type) -> Iterable['CofkUnionLocation']:
         return (r.location for r in recref_serv.prefetch_filter_rel_type(self.cofkworklocationmap_set, rel_type))
 
+    def find_person_mentioned_recrefs(self) -> list['CofkWorkPersonMap']:
+        # recrefs (not persons) so callers can read the mentioned inferred/uncertain flags
+        return list(recref_serv.prefetch_filter_rel_type(self.cofkworkpersonmap_set, constant.REL_TYPE_MENTION))
+
+    def find_place_mentioned_recrefs(self) -> list['CofkWorkLocationMap']:
+        return list(recref_serv.prefetch_filter_rel_type(self.cofkworklocationmap_set,
+                                                         constant.REL_TYPE_MENTION_PLACE))
+
     def find_work_to_list_by_rel_type(self, rel_type) -> Iterable['CofkUnionWork']:
         return (r.work_to for r in recref_serv.prefetch_filter_rel_type(self.work_from_set, rel_type))
 
@@ -203,6 +211,14 @@ class CofkWorkPersonMap(Recref):
     person_mentioned_inferred = models.SmallIntegerField(default=0, db_default=0)
     person_mentioned_uncertain = models.SmallIntegerField(default=0, db_default=0)
 
+    @property
+    def mentioned_inferred(self) -> int:
+        return self.person_mentioned_inferred
+
+    @property
+    def mentioned_uncertain(self) -> int:
+        return self.person_mentioned_uncertain
+
     class Meta(Recref.Meta):
         db_table = 'cofk_work_person_map'
         indexes = [
@@ -217,6 +233,14 @@ class CofkWorkLocationMap(Recref):
                                  on_delete=models.CASCADE)
     place_mentioned_inferred = models.SmallIntegerField(default=0, db_default=0)
     place_mentioned_uncertain = models.SmallIntegerField(default=0, db_default=0)
+
+    @property
+    def mentioned_inferred(self) -> int:
+        return self.place_mentioned_inferred
+
+    @property
+    def mentioned_uncertain(self) -> int:
+        return self.place_mentioned_uncertain
 
     class Meta(Recref.Meta):
         db_table = 'cofk_work_location_map'

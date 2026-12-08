@@ -3,8 +3,9 @@ from pathlib import Path
 from django.test import TestCase
 
 from cllib import path_utils
-from core.constant import REL_TYPE_WORK_MATCHES
+from core.constant import REL_TYPE_WORK_MATCHES, REL_TYPE_MENTION, REL_TYPE_MENTION_PLACE, REL_TYPE_CREATED
 from core.export_data.excel_header_values import WorkExcelHeaderValues
+from core.exporter import RelationshipFrontendCsv
 from core.fixtures import fixture_default_lookup_catalogue
 from core.helper.view_components import DownloadCsvHandler
 from institution.models import CofkUnionInstitution
@@ -14,14 +15,14 @@ from location.views import LocationCsvHeaderValues, LocationSearchView
 from person.models import CofkUnionPerson
 from person.views import PersonSearchView, PersonCsvHeaderValues
 from work.fixtures import fixture_work_simple_a
-from work.models import CofkWorkWorkMap
+from work.models import CofkWorkWorkMap, CofkWorkPersonMap, CofkWorkLocationMap
 from work.views import WorkSearchView, WorkCsvHeaderValues
 from work.work_serv import DisplayableWork
 
 # Column indices (0-based) of the "matched letters" pair in
-# WorkExcelHeaderValues.get_header_list() - AX and AY respectively.
-MATCH_IDS_COL = 49
-MATCH_POSITION_COL = 50
+# WorkExcelHeaderValues.get_header_list() - BD and BE respectively.
+MATCH_IDS_COL = 55
+MATCH_POSITION_COL = 56
 
 
 class TestWorkExcelHeaderValues(TestCase):
@@ -37,7 +38,7 @@ class TestWorkExcelHeaderValues(TestCase):
 
     def test_obj_to_values_no_matches(self):
         """A letter with no match relationships at all has no match group to
-        report, so both the IDs column (AX) and the position column (AY) are
+        report, so both the IDs column (BD) and the position column (BE) are
         left blank."""
         fixture_default_lookup_catalogue()
         hv = WorkExcelHeaderValues()
@@ -50,8 +51,8 @@ class TestWorkExcelHeaderValues(TestCase):
         self.assertEqual(values[MATCH_POSITION_COL], '')
 
     def test_obj_to_values_matched_letters(self):
-        """Matches column (AX) lists every letter ID in the group, including
-        self, in ascending order; position column (AY) is self's 1-based
+        """Matches column (BD) lists every letter ID in the group, including
+        self, in ascending order; position column (BE) is self's 1-based
         position in that list - matching the reported ID 500728 example
         (31381; 400696; 500728 -> position 3)."""
         fixture_default_lookup_catalogue()
@@ -114,6 +115,25 @@ class TestWorkCsvHeaderValues(TestCase):
             'Matches: [Letter ID: 31381] letter a ~ Matches: [Letter ID: 400696] letter b',
         )
 
+    def test_related_resources_matching_letters_no_duplicates(self):
+        """A match stored in both directions (A -> B and B -> A) is listed once,
+        and a letter linked as matching itself is not listed."""
+        fixture_default_lookup_catalogue()
+        work_a = DisplayableWork(work_id='work_37359', iwork_id=37359, description='letter a')
+        work_a.save()
+        work_b = DisplayableWork(work_id='work_100893', iwork_id=100893, description='letter b')
+        work_b.save()
+        for work_from, work_to in [(work_a, work_b), (work_b, work_a), (work_a, work_a)]:
+            CofkWorkWorkMap.objects.create(
+                work_from=work_from, work_to=work_to,
+                relationship_type=REL_TYPE_WORK_MATCHES,
+                creation_user='test', change_user='test',
+            )
+
+        values = list(WorkCsvHeaderValues().obj_to_values(work_a))
+
+        self.assertEqual(values[self.RELATED_RESOURCES_COL], 'Matches: [Letter ID: 100893] letter b')
+
     def test_related_resources_blank_without_relations(self):
         fixture_default_lookup_catalogue()
         work = DisplayableWork(work_id='work_1', iwork_id=1)
@@ -169,3 +189,75 @@ class TestDownloadCsvHandler(TestCase):
         location = CofkUnionLocation(location_name='aa')
         location.save()
         self.assert_with_search_view(LocationSearchView(request=MockRequest('location')), LocationCsvHeaderValues(), 2)
+
+
+class TestMentionedFlagsExport(TestCase):
+    """inferred / uncertain flags of people / places mentioned in the csv, excel and exporter output"""
+
+    def setUp(self):
+        fixture_default_lookup_catalogue()
+        self.work = DisplayableWork(work_id='work_600001', iwork_id=600001)
+        self.work.save()
+        self.person_a = CofkUnionPerson.objects.create(person_id='person_a', foaf_name='Person A')
+        self.person_b = CofkUnionPerson.objects.create(person_id='person_b', foaf_name='Person B')
+        self.location_a = CofkUnionLocation.objects.create(location_name='Place A')
+        self.location_b = CofkUnionLocation.objects.create(location_name='Place B')
+        user_fields = dict(creation_user='test', change_user='test')
+        self.person_map_a = CofkWorkPersonMap.objects.create(
+            work=self.work, person=self.person_a, relationship_type=REL_TYPE_MENTION,
+            person_mentioned_inferred=1, person_mentioned_uncertain=1, **user_fields)
+        CofkWorkPersonMap.objects.create(
+            work=self.work, person=self.person_b, relationship_type=REL_TYPE_MENTION, **user_fields)
+        self.author_map = CofkWorkPersonMap.objects.create(
+            work=self.work, person=self.person_b, relationship_type=REL_TYPE_CREATED, **user_fields)
+        CofkWorkLocationMap.objects.create(
+            work=self.work, location=self.location_a, relationship_type=REL_TYPE_MENTION_PLACE, **user_fields)
+        self.location_map_b = CofkWorkLocationMap.objects.create(
+            work=self.work, location=self.location_b, relationship_type=REL_TYPE_MENTION_PLACE,
+            place_mentioned_uncertain=1, **user_fields)
+
+    def _get_work(self):
+        return DisplayableWork.objects.prefetch_related(
+            'cofkworkpersonmap_set__person', 'cofkworklocationmap_set__location',
+        ).get(pk=self.work.pk)
+
+    @staticmethod
+    def _to_value_dict(header_values, obj) -> dict:
+        return dict(zip(header_values.get_header_list(), header_values.obj_to_values(obj)))
+
+    def test_excel(self):
+        values = self._to_value_dict(WorkExcelHeaderValues(), self._get_work())
+        self.assertEqual(values['People mentioned'], 'Person A; Person B')
+        self.assertEqual(values['EMLO IDs of people mentioned'],
+                         f'{self.person_a.iperson_id}; {self.person_b.iperson_id}')
+        self.assertEqual(values['People mentioned inferred (0=No; 1=Yes)'], '1; 0')
+        self.assertEqual(values['People mentioned uncertain (0=No; 1=Yes)'], '1; 0')
+        self.assertEqual(values['Places mentioned'], 'Place A; Place B')
+        self.assertEqual(values['EMLO IDs of places mentioned'],
+                         f'{self.location_a.location_id}; {self.location_b.location_id}')
+        self.assertEqual(values['Places mentioned inferred (0=No; 1=Yes)'], '0; 0')
+        self.assertEqual(values['Places mentioned uncertain (0=No; 1=Yes)'], '0; 1')
+
+    def test_csv(self):
+        values = self._to_value_dict(WorkCsvHeaderValues(), self._get_work())
+        person_a, person_b = values['People mentioned'].split(' ~ ')
+        self.assertTrue(person_a.startswith('Person A'))
+        self.assertTrue(person_a.endswith(' (INFERRED, UNCERTAIN)'))
+        self.assertTrue(person_b.startswith('Person B'))
+        self.assertNotIn('INFERRED', person_b)
+        self.assertNotIn('UNCERTAIN', person_b)
+        self.assertEqual(values['Places mentioned'], 'Place A ~ Place B (UNCERTAIN)')
+
+    def test_exporter_relationship(self):
+        rel_csv = RelationshipFrontendCsv.__new__(RelationshipFrontendCsv)
+        rel_csv.cache_published = {}
+
+        def _values(recref):
+            return self._to_value_dict(rel_csv, recref)
+
+        values = _values(self.person_map_a)
+        self.assertEqual((values['mentioned_inferred'], values['mentioned_uncertain']), (1, 1))
+        values = _values(self.location_map_b)
+        self.assertEqual((values['mentioned_inferred'], values['mentioned_uncertain']), (0, 1))
+        values = _values(self.author_map)
+        self.assertEqual((values['mentioned_inferred'], values['mentioned_uncertain']), (None, None))
