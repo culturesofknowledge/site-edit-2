@@ -79,6 +79,7 @@ class AddUploadView(TemplateView):
             upload.upload_status_id = 1
             upload.upload_username = f'{request.user.forename} {request.user.surname}'
             upload.uploader_email = request.user.email
+            upload.uploader_username = request.user.username
             upload.upload_timestamp = timezone.now()
             upload.upload_name = filename + ' ' + str(upload.upload_timestamp)
             upload.save()

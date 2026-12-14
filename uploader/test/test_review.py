@@ -10,11 +10,13 @@ from django_q.conf import Conf
 from django_q.humanhash import uuid
 from django_q.monitor import save_task
 
+from audit.models import CofkUnionAuditLiteral
 from core.constant import REL_TYPE_CREATED, REL_TYPE_COMMENT_REFERS_TO
 from location.models import CofkUnionLocation
 from person.models import CofkUnionPerson
-from uploader.models import CofkCollectLocation, CofkCollectPerson, CofkCollectWork
-from uploader.review import accept_works, accept_locations, accept_people, create_union_work
+from uploader.models import CofkCollectLocation, CofkCollectPerson, CofkCollectWork, CofkCollectWorkCorrection
+from uploader.review import accept_works, accept_locations, accept_people, accept_corrections, \
+    create_union_work
 from uploader.spreadsheet import CofkUploadExcelFile
 from uploader.test.test_serv import UploadIncludedFactoryTestCase, UploadIncludedTestCase, \
     spreadsheet_data, upload_status, MockMessages
@@ -403,3 +405,52 @@ class TestCreateUnionWork(UploadIncludedTestCase):
 
         self.assertEqual(union_work.date_of_work_std, '1660-06-15')
         self.assertEqual(union_work.date_of_work_std_gregorian, '1660-06-15')
+
+
+class TestBulkUploadAuditUser(UploadIncludedTestCase):
+    """Changes made by accepting a bulk upload are audited as "<uploader's username>_upload" (#911)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.new_upload.uploader_username = 'jsmith'
+        self.new_upload.save()
+        CofkUnionAuditLiteral.objects.all().delete()  # drop the rows for creating the fixtures
+
+    def audit_users(self, table_name):
+        return set(CofkUnionAuditLiteral.objects.filter(table_name=table_name)
+                   .values_list('change_user', flat=True))
+
+    def test_accept_people_audited_as_uploader(self):
+        CofkCollectPerson.objects.create(upload=self.new_upload, iperson_id=9001, primary_name='Isaac Newton')
+
+        accept_people(self.new_upload, username='admin')
+
+        self.assertEqual(self.audit_users('cofk_union_person'), {'jsmith_upload'})
+
+    def test_accept_locations_audited_as_uploader(self):
+        CofkCollectLocation.objects.create(upload=self.new_upload, location_id=1, location_name='Rome')
+
+        accept_locations(self.new_upload, username='admin')
+
+        self.assertEqual(self.audit_users('cofk_union_location'), {'jsmith_upload'})
+
+    def test_accept_corrections_audited_as_uploader(self):
+        work = CofkUnionWork.objects.create(work_id='work_test_audit_001', iwork_id=9901,
+                                            creation_user='test', change_user='test')
+        CofkUnionAuditLiteral.objects.all().delete()  # drop the rows for creating the work
+        CofkCollectWorkCorrection.objects.create(upload=self.new_upload, iwork_id=9901, union_work=work,
+                                                 corrections={'abstract': 'Corrected'}, upload_status_id=1)
+
+        accept_corrections(self.new_upload, username='admin')
+
+        self.assertEqual(self.audit_users('cofk_union_work'), {'jsmith_upload'})
+
+    def test_upload_without_uploader_username_falls_back_to_accepting_user(self):
+        """Uploads made before uploader_username existed (or by EMLO Collect) have none."""
+        self.new_upload.uploader_username = None
+        self.new_upload.save()
+        CofkCollectPerson.objects.create(upload=self.new_upload, iperson_id=9001, primary_name='Isaac Newton')
+
+        accept_people(self.new_upload, username='admin')
+
+        self.assertEqual(self.audit_users('cofk_union_person'), {'admin_upload'})
