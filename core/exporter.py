@@ -89,6 +89,14 @@ def is_published_by_filter_work(obj, work_prefix) -> int:
                                             Q(pk=obj.pk)).count() == 0)
 
 
+def get_mentioned_flag(recref, flag_name: str) -> int | None:
+    """ inferred / uncertain flag of people / places mentioned (CofkWorkPersonMap / CofkWorkLocationMap),
+    None for any other relationship """
+    if recref.relationship_type not in (constant.REL_TYPE_MENTION, constant.REL_TYPE_MENTION_PLACE):
+        return None
+    return getattr(recref, flag_name, None)
+
+
 def to_csv_pk(obj):
     return f'{model_serv.get_table_name(obj)}-{obj.pk}'
 
@@ -648,6 +656,9 @@ class RelationshipFrontendCsv(HeaderValues):
             'relationship_valid_from',
             'relationship_valid_till',
             'published',
+            # only for people / places mentioned (work -> person / location), empty for other relationships
+            'mentioned_inferred',
+            'mentioned_uncertain',
         ]
 
     def _is_table_item_published(self, table_name: str, id_value: str) -> bool:
@@ -683,6 +694,8 @@ class RelationshipFrontendCsv(HeaderValues):
                 'relationship_valid_from': lambda o: to_datetime_str(o.from_date),
                 'relationship_valid_till': lambda o: to_datetime_str(o.to_date),
                 'published': always_published,
+                'mentioned_inferred': lambda o: get_mentioned_flag(o, 'mentioned_inferred'),
+                'mentioned_uncertain': lambda o: get_mentioned_flag(o, 'mentioned_uncertain'),
             }
             values = obj_to_values_by_convert_map(obj, self.get_header_list(), convert_map)
             value_dict = dict(zip(self.get_header_list(), values))

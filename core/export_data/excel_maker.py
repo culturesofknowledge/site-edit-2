@@ -149,6 +149,7 @@ def create_work_excel(queryable_works: Iterable[CofkUnionWork],
         return CofkWorkLocationMap.objects.filter(relationship_type__in=[
             constant.REL_TYPE_WAS_SENT_FROM,
             constant.REL_TYPE_WAS_SENT_TO,
+            constant.REL_TYPE_MENTION_PLACE,
         ], work_id__in=_work_ids).values_list('location_id', flat=True)
 
     def _find_inst_ids(_manif_ids):

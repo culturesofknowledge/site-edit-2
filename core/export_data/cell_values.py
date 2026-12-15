@@ -40,6 +40,18 @@ def name_id(objects: Iterable) -> [str, str]:
     return name, id_str
 
 
+def mentioned_flags(mentioned_recrefs: Iterable) -> [str, str]:
+    """
+    mentioned_recrefs: CofkWorkPersonMap / CofkWorkLocationMap of people / places mentioned
+    return inferred and uncertain flags (0 or 1) of each recref,
+    in the same order and delimiter as `name_id`, e.g. ('0; 1', '1; 0')
+    """
+    mentioned_recrefs = list(mentioned_recrefs)
+    inferred = common_join_text(str(r.mentioned_inferred or 0) for r in mentioned_recrefs)
+    uncertain = common_join_text(str(r.mentioned_uncertain or 0) for r in mentioned_recrefs)
+    return inferred, uncertain
+
+
 def editor_url(url_path: str) -> str:
     return '{}{}'.format(settings.EXPORT_ROOT_URL, url_path, )
 
