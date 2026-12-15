@@ -696,20 +696,26 @@ class RelationshipFrontendCsv(HeaderValues):
         return [value_dict.get(k) for k in self.get_header_list()]
 
 
+def q_counted_works():
+    # count only the works work.csv publishes: skip works marked for deletion, works whose
+    # catalogue is not to be published and works hidden by date_of_work_std 1900-01-01
+    return work_serv.q_visible_works(check_published=True)
+
+
 def create_location_queryset():
     queryset = CofkUnionLocation.objects
+    work_q = q_counted_works()
     annotate = {
-        'sent_count': create_sql_count_work_by_location([REL_TYPE_WAS_SENT_FROM]),
-        'recd_count': create_sql_count_work_by_location([REL_TYPE_WAS_SENT_TO]),
-        'mentioned_count': create_sql_count_work_by_location([REL_TYPE_MENTION_PLACE]),
+        'sent_count': create_sql_count_work_by_location([REL_TYPE_WAS_SENT_FROM], work_q=work_q),
+        'recd_count': create_sql_count_work_by_location([REL_TYPE_WAS_SENT_TO], work_q=work_q),
+        'mentioned_count': create_sql_count_work_by_location([REL_TYPE_MENTION_PLACE], work_q=work_q),
     }
     queryset = query_serv.update_queryset(queryset, CofkUnionLocation, annotate=annotate)
     return queryset
 
 
 def create_person_queryset():
-    # skip works marked for deletion and works whose catalogue is not to be published
-    work_q = work_serv.q_visible_works(check_hidden_date=False, check_published=True)
+    work_q = q_counted_works()
     annotate = {
         'sent': person.subqueries.create_sql_count_work_by_person(AuthorRelationChoices.values, work_q=work_q),
         'recd': person.subqueries.create_sql_count_work_by_person(AddresseeRelationChoices.values, work_q=work_q),
