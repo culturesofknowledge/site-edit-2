@@ -407,8 +407,8 @@ class TestCreateUnionWork(UploadIncludedTestCase):
         self.assertEqual(union_work.date_of_work_std_gregorian, '1660-06-15')
 
 
-class TestBulkUploadAuditUser(UploadIncludedTestCase):
-    """Changes made by accepting a bulk upload are audited as "<uploader's username>_upload" (#911)."""
+class TestUploadAuditUser(UploadIncludedTestCase):
+    """Changes made by accepting an upload are audited as "<uploader's username>_upload" (#911)."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -419,6 +419,15 @@ class TestBulkUploadAuditUser(UploadIncludedTestCase):
     def audit_users(self, table_name):
         return set(CofkUnionAuditLiteral.objects.filter(table_name=table_name)
                    .values_list('change_user', flat=True))
+
+    def test_accept_works_audited_as_uploader(self):
+        CofkUploadExcelFile(self.new_upload, self.create_excel_file(spreadsheet_data))
+        works = Paginator(DisplayableCollectWork.objects.filter(upload=self.new_upload).order_by('pk'), 1000)
+        context = {'work_id': 'all', 'works_page': works.get_page(1), 'username': 'admin'}
+
+        accept_works(context, self.new_upload)
+
+        self.assertEqual(self.audit_users('cofk_union_work'), {'jsmith_upload'})
 
     def test_accept_people_audited_as_uploader(self):
         CofkCollectPerson.objects.create(upload=self.new_upload, iperson_id=9001, primary_name='Isaac Newton')
