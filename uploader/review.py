@@ -221,7 +221,7 @@ def accept_works(context: dict, upload: CofkCollectUpload, request=None, email_a
         # that if an exception is raised, the whole transaction is rolled back
         with transaction.atomic():
             # Runs in a django-q worker, so AuditUserMiddleware has not set the audit user
-            set_audit_user(username)
+            set_audit_user(upload_audit_user(upload, username))
             create_works(collect_works, username, union_work_dict, upload, request)
 
     except Exception as e:
@@ -434,6 +434,15 @@ def create_works(collect_works, username, union_work_dict, upload, request):
     log.info(f'{upload}: created ' + ', '.join(log_msg))
 
 
+def upload_audit_user(upload: CofkCollectUpload, username: str) -> str:
+    """
+    Audit user for accepting an upload (works, people, locations or corrections): the uploader's
+    username plus "_upload", e.g. "jsmith_upload". Falls back to ``username`` (the accepting user)
+    for uploads that have no uploader_username.
+    """
+    return f'{upload.uploader_username or username}_upload'
+
+
 def accept_people(upload: CofkCollectUpload, username: str, request=None):
     """Accept a bulk people upload — create CofkUnionPerson for all new collect people."""
     collect_people = CofkCollectPerson.objects.filter(upload=upload, union_iperson__isnull=True)
@@ -446,6 +455,7 @@ def accept_people(upload: CofkCollectUpload, username: str, request=None):
 
     try:
         with transaction.atomic():
+            set_audit_user(upload_audit_user(upload, username))
             for person in collect_people:
                 union_person = CofkUnionPerson(
                     init_seq_id=True,
@@ -560,6 +570,7 @@ def accept_locations(upload: CofkCollectUpload, username: str, request=None):
 
     try:
         with transaction.atomic():
+            set_audit_user(upload_audit_user(upload, username))
             for location in collect_locations:
                 union_location = CofkUnionLocation(
                     location_name=location.location_name,
@@ -705,6 +716,7 @@ def accept_corrections(upload: CofkCollectUpload, username: str, request=None):
 
     try:
         with transaction.atomic():
+            set_audit_user(upload_audit_user(upload, username))
             applied = 0
             skipped_notes = []  # [(iwork_id, field_name), ...] - see _apply_comment_correction
             for correction in pending:
