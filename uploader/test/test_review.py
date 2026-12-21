@@ -325,24 +325,27 @@ class TestReviewPagination(UploadIncludedFactoryTestCase):
 
 
 class TestFailureEmails(UploadIncludedFactoryTestCase):
-    """A task's user is emailed once it has run out of attempts (see Q_CLUSTER's max_attempts)."""
+    """A failed upload is reported once it has run out of attempts (see Q_CLUSTER's max_attempts), a failed
+    accept straight away as it isn't retried."""
 
-    def _fail_task(self, hook, args, kwargs=None):
+    def _fail_task(self, hook, args, kwargs=None, attempts=Conf.MAX_ATTEMPTS, result='failed'):
         task_id, task_name = uuid()[1], uuid()[0]
-        for _ in range(Conf.MAX_ATTEMPTS):
+        for _ in range(attempts):
             # sync stops save_task from closing the test's database connection
             save_task({'id': task_id, 'name': task_name, 'func': 'math.copysign', 'hook': hook, 'sync': True,
                        'args': args, 'kwargs': kwargs or {}, 'started': timezone.now(),
-                       'stopped': timezone.now(), 'success': False, 'result': 'failed'},
+                       'stopped': timezone.now(), 'success': False, 'result': result},
                       get_broker())
 
     @patch('uploader.review.email_utils.send_email')
     def test_failed_accept_emails_reviewer_once(self, send_email):
         self._fail_task('uploader.review.notify_accept_failed', ({}, self.new_upload),
-                        {'email_addresses': 'reviewer@example.com'})
+                        {'email_addresses': 'reviewer@example.com'}, attempts=1,
+                        result='bad data : Traceback (most recent call last):')
 
         send_email.assert_called_once()
         self.assertEqual(send_email.call_args.args[0], 'reviewer@example.com')
+        self.assertTrue(send_email.call_args.kwargs['content'].endswith('The error was: bad data'))
 
     @patch('core.helper.uploader_serv.email_utils.send_email')
     def test_failed_upload_emails_uploader_once(self, send_email):

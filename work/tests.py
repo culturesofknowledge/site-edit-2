@@ -21,7 +21,7 @@ from manifestation.models import CofkUnionManifestation, CofkManifManifMap
 from person import fixtures as person_fixtures
 from work import fixtures as work_fixtures, work_serv, subqueries
 from django.contrib.auth.models import AnonymousUser
-from django.test import TestCase, RequestFactory
+from django.test import SimpleTestCase, TestCase, RequestFactory
 from django.urls import reverse
 from work.forms import CompactSearchFieldset, ExpandedSearchFieldset
 from work.views import WorkSearchView
@@ -629,6 +629,29 @@ class WorkFlagsTests(TestCase):
 
     def test_as_marked_without_flag_is_left_out(self):
         self.assertEqual(work_serv.flags(CofkUnionWork(origin_as_marked='Oxon')), '')
+
+
+class FormatWorkDateTests(SimpleTestCase):
+
+    def test_full_date(self):
+        self.assertEqual(work_serv._format_work_date(1666, 3, 5), '5 Mar 1666')
+
+    def test_month_and_year(self):
+        self.assertEqual(work_serv._format_work_date(1666, 3, None), 'Mar 1666')
+
+    def test_year_only(self):
+        self.assertEqual(work_serv._format_work_date(1666, None, None), '1666')
+
+    def test_no_date(self):
+        self.assertEqual(work_serv._format_work_date(None, None, None), 'Unknown date')
+
+    def test_julian_leap_day_not_in_gregorian_calendar(self):
+        # 1700 is a leap year in the Julian calendar but not the Gregorian one,
+        # which datetime.date would reject
+        self.assertEqual(work_serv._format_work_date(1700, 2, 29), '29 Feb 1700')
+
+    def test_out_of_range_month_falls_back_to_year(self):
+        self.assertEqual(work_serv._format_work_date(1666, 13, 1), '1666')
 
 
 class WorkOverviewDateTests(TestCase):

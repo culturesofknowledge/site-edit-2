@@ -177,6 +177,9 @@ def _upload_review_works(request, upload: CofkCollectUpload):
         if request.POST['action'] == 'accept':
             task = AsyncTask('uploader.review.accept_works', context, upload,
                              email_addresses=request.user.email,
+                             # Don't retry: nothing is saved on failure, so the reviewer is told straight
+                             # away and can try again, rather than after hours of retries
+                             ack_failure=True,
                              hook='uploader.review.notify_accept_failed')
             task.run()
 
