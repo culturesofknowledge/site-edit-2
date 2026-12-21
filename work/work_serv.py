@@ -1,5 +1,5 @@
+import calendar
 import logging
-from datetime import date
 from typing import Any, List
 import re
 
@@ -24,13 +24,12 @@ HIDDEN_DATE_STD = '1900-01-01'
 
 
 def _format_work_date(year, month, day) -> str:
-    if all((year, month, day)):
-        return date(year=year, month=month, day=day).strftime('%-d %b %Y')
-    elif all((year, month)):
-        return date(year=year, month=month, day=1).strftime('%b %Y')
-    elif year:
-        return str(year)
-    return 'Unknown date'
+    # Not built with datetime.date, which only knows the Gregorian calendar and so
+    # rejects real Julian dates such as 29 February 1700
+    if year and month and 1 <= month <= 12:
+        month_name = calendar.month_abbr[month]
+        return f'{day} {month_name} {year}' if day else f'{month_name} {year}'
+    return str(year) if year else 'Unknown date'
 
 
 def compute_date_of_work_std(work: CofkUnionWork) -> str:
