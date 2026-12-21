@@ -5,10 +5,9 @@ from typing import List, Type
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import FieldDoesNotExist
-from django.db import IntegrityError, models, transaction
+from django.db import models, transaction
 from django.db.models import QuerySet
 from django.urls import reverse
-from django_q.conf import Conf
 
 from audit.audit_user import set_audit_user
 from cllib_django import email_utils
@@ -125,12 +124,7 @@ def link_comments_to_work(collect_work: CofkCollectWork, union_work: CofkUnionWo
 
 def bulk_create(objects: List[Type[models.Model]]):
     if objects:
-        try:
-            type(objects[0]).objects.bulk_create(objects, batch_size=500)
-        except IntegrityError as ie:
-            log.error(ie)
-            log.exception(ie)
-            # self.add_error(f'Could not create {type(objects[0])} objects in database.')
+        type(objects[0]).objects.bulk_create(objects, batch_size=500)
 
 
 def add_rel_maps(rel_maps: dict, entity_maps: List):
@@ -195,7 +189,13 @@ def accept_works(context: dict, upload: CofkCollectUpload, request=None, email_a
     collect_works = context['works_page'].paginator.object_list.filter(**filter_args)
 
     if not collect_works:
-        msg = f'No works in the upload "{upload.upload_name}" can be accepted (was the page refreshed?).'
+        works = CofkCollectWork.objects.filter(upload=upload)
+        if works.exists() and not works.exclude(upload_status_id=4).exists():
+            msg = (f'All works in the upload "{upload.upload_name}" have already been accepted into EMLO, '
+                   f'so there is nothing left to accept.')
+        else:
+            msg = f'No works in the upload "{upload.upload_name}" are awaiting review.'
+
         if request:
             messages.error(request, msg)
         elif email_addresses:
@@ -227,23 +227,26 @@ def accept_works(context: dict, upload: CofkCollectUpload, request=None, email_a
     except Exception as e:
         log.error(f'Upload {upload} failed.')
         log.exception(e)
-        # Let the task count as failed, so that it's retried and then reported by notify_accept_failed
+        # Let the task count as failed, so that it's reported by notify_accept_failed
         raise
 
 
 def notify_accept_failed(task):
-    """Task hook that emails the reviewer once accept_works has run out of attempts."""
-    if task.success or task.attempt_count < Conf.MAX_ATTEMPTS:
+    """Task hook that emails the reviewer when accept_works fails. The task is not retried (see ack_failure
+    in _upload_review_works)."""
+    if task.success:
         return
 
     upload = task.args[1]
+    # The result is the error message followed by its traceback
+    reason = str(task.result).split(' : Traceback', 1)[0].strip()
 
     try:
         email_utils.send_email(task.kwargs['email_addresses'],
                                subject='EMLO Works Accepted Result',
                                content=f'The upload "{upload.upload_name}" could not be accepted, and none of '
                                        f'its works were saved. Please try again, and contact the EMLO team if '
-                                       f'it keeps failing.')
+                                       f'it keeps failing.\n\nThe error was: {reason}')
     except Exception as e:
         log.error('Sending email failed')
         log.exception(e)
