@@ -718,22 +718,24 @@ def q_counted_works():
 
 def create_location_queryset():
     queryset = CofkUnionLocation.objects
-    work_q = q_counted_works()
+    # count each work once, even if it links the same place more than once
+    count_kwargs = dict(work_q=q_counted_works(), distinct_works=True)
     annotate = {
-        'sent_count': create_sql_count_work_by_location([REL_TYPE_WAS_SENT_FROM], work_q=work_q),
-        'recd_count': create_sql_count_work_by_location([REL_TYPE_WAS_SENT_TO], work_q=work_q),
-        'mentioned_count': create_sql_count_work_by_location([REL_TYPE_MENTION_PLACE], work_q=work_q),
+        'sent_count': create_sql_count_work_by_location([REL_TYPE_WAS_SENT_FROM], **count_kwargs),
+        'recd_count': create_sql_count_work_by_location([REL_TYPE_WAS_SENT_TO], **count_kwargs),
+        'mentioned_count': create_sql_count_work_by_location([REL_TYPE_MENTION_PLACE], **count_kwargs),
     }
     queryset = query_serv.update_queryset(queryset, CofkUnionLocation, annotate=annotate)
     return queryset
 
 
 def create_person_queryset():
-    work_q = q_counted_works()
+    # count each work once, even if it links the same person more than once
+    count_kwargs = dict(work_q=q_counted_works(), distinct_works=True)
     annotate = {
-        'sent': person.subqueries.create_sql_count_work_by_person(AuthorRelationChoices.values, work_q=work_q),
-        'recd': person.subqueries.create_sql_count_work_by_person(AddresseeRelationChoices.values, work_q=work_q),
-        'mentioned': person.subqueries.create_sql_count_work_by_person([REL_TYPE_MENTION], work_q=work_q),
+        'sent': person.subqueries.create_sql_count_work_by_person(AuthorRelationChoices.values, **count_kwargs),
+        'recd': person.subqueries.create_sql_count_work_by_person(AddresseeRelationChoices.values, **count_kwargs),
+        'mentioned': person.subqueries.create_sql_count_work_by_person([REL_TYPE_MENTION], **count_kwargs),
     }
     return query_serv.update_queryset(CofkUnionPerson.objects, CofkUnionPerson, annotate=annotate)
 
