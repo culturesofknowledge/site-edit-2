@@ -1550,6 +1550,7 @@ class WorkCsvHeaderValues(HeaderValues):
             "Subjects",
             "Abstract",
             "People mentioned",
+            "Places mentioned",
             "Keywords",
             "General notes for public display",
             "Original Catalogue name",
@@ -1581,11 +1582,16 @@ class WorkCsvHeaderValues(HeaderValues):
             obj.images,
             ' -- '.join(' '.join(manif_serv.get_manif_details(m))
                         for m in obj.manif_set.all()),
-            cell_values.resource_str_by_list(wrm.resource for wrm in obj.cofkworkresourcemap_set.all()),
+            cell_values.common_join_text(
+                obj.related_works_for_export()
+                + [cell_values.resource_str(wrm.resource) for wrm in obj.cofkworkresourcemap_set.all()],
+                delimiter=cell_values.DELIMITER_SHACKLE,
+            ),
             obj.language_of_work,
             obj.subjects_for_display,
             obj.abstract,
-            obj.people_mentioned,
+            obj.people_mentioned_with_flags,
+            obj.places_mentioned_with_flags,
             obj.keywords,
             obj.general_notes,
             obj.original_catalogue and obj.original_catalogue.catalogue_name,
