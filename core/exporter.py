@@ -763,8 +763,14 @@ def find_all_recrefs():
             yield r
 
     # manif, work relationship
+    # skip manifestations without a work (work_id is null or the work no longer exists)
     work_exists = Exists(CofkUnionWork.objects.filter(pk=OuterRef('work_id')))
-    for manif in CofkUnionManifestation.objects.annotate(work_exists=work_exists).iterator():
+    manifs = CofkUnionManifestation.objects.annotate(work_exists=work_exists)
+    n_orphans = manifs.filter(work_exists=False).count()
+    if n_orphans:
+        log.warning(f'skipping {n_orphans} manifestations without a work in [is_manifestation_of]')
+
+    for manif in manifs.filter(work_exists=True).iterator():
         manif: CofkUnionManifestation
         fake_work = CofkUnionWork(pk=manif.work_id)
         yield {
@@ -776,7 +782,7 @@ def find_all_recrefs():
             'right_id_value': to_csv_pk(fake_work),
             'relationship_valid_from': '',
             'relationship_valid_till': '',
-            'published': 1 if manif.work_exists else 0,
+            'published': 1,
         }
 
 
