@@ -940,3 +940,38 @@ class WorkSearchManifEnclosureTests(TestCase):
         works = CofkUnionWork.objects.annotate(manif_text=subqueries.create_joined_manif_ann_field())
         self.assertIn('Had enclosure: SM-INNER', works.get(pk=self.work_encloser.pk).manif_text)
         self.assertIn('Was enclosed in: SM-OUTER', works.get(pk=self.work_enclosed.pk).manif_text)
+
+
+class WorkOverviewRelatedResourcesTests(TestCase):
+    """ emlo-project#914: related resources appear under 'Further details and links' in the overview tab """
+
+    def setUp(self):
+        self.client.force_login(create_test_user__a())
+
+    def test_related_resources(self):
+        from core.models import CofkUnionResource
+        from work.models import CofkWorkResourceMap
+
+        work = CofkUnionWork.objects.create(work_id='overview_related_resources', iwork_id=205)
+        for name, url, details in [('Manuscript image', 'http://example.com/img.pdf', 'Scan of page 1'),
+                                   ('', 'http://example.com/no_name', '')]:
+            resource = CofkUnionResource.objects.create(resource_name=name, resource_url=url,
+                                                        resource_details=details)
+            CofkWorkResourceMap.objects.create(work=work, resource=resource,
+                                               relationship_type=constant.REL_TYPE_IS_RELATED_TO)
+
+        response = self.client.get(reverse('work:overview_form', args=[work.iwork_id]))
+
+        self.assertContains(response, 'Related resources:')
+        self.assertContains(response, '<a href="http://example.com/img.pdf" target="_blank">Manuscript image</a>',
+                            html=True)
+        self.assertContains(response, 'Scan of page 1')
+        self.assertContains(response, '<a href="http://example.com/no_name" target="_blank">'
+                                      'http://example.com/no_name</a>', html=True)
+
+    def test_no_related_resources(self):
+        work = CofkUnionWork.objects.create(work_id='overview_no_related_resources', iwork_id=206)
+
+        response = self.client.get(reverse('work:overview_form', args=[work.iwork_id]))
+
+        self.assertNotContains(response, 'Related resources:')

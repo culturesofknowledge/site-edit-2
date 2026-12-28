@@ -1106,6 +1106,8 @@ class OverviewFFH(BasicWorkFFH):
             work_be_mention_link_list=(WorkLinkData(r.work_from) for r in
                                        work.work_to_set.filter(relationship_type=constant.REL_TYPE_MENTION_WORK)),
             work_be_mention_link_count=len(work.work_to_set.filter(relationship_type=constant.REL_TYPE_MENTION_WORK)),
+            resource_list=[m.resource for m in
+                           work.cofkworkresourcemap_set.select_related('resource').order_by('resource_id')],
             manif_set=sorted(map(to_overview_manif, work.manif_set.iterator()),
                             key=lambda m: {t[0]: i for i, t in enumerate(manif_type_choices)}.get(
                                 m.manifestation_type, len(manif_type_choices))),

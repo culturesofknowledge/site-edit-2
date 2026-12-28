@@ -579,6 +579,23 @@
                 {% include 'work/component/overview/link_list.html' with values=matches_link_list %}
             </ul>
         {% endif %}
+        {% if resource_list %}
+            <span class="col-label">Related resources:</span>
+            <ul class="no-margin overview-list">
+                {% for r in resource_list %}
+                    <li>
+                        {% if r.resource_url %}
+                            <a href="{{ r.resource_url }}" target="_blank">{{ r.resource_name|default:r.resource_url }}</a>
+                        {% else %}
+                            {{ r.resource_name }}
+                        {% endif %}
+                        {% if r.resource_details %}
+                            <br/>{{ r.resource_details|linebreaksbr }}
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
     </div>
 
     <h2 id="header_system_info" class="toc-item margin-bottom">System information</h2>
